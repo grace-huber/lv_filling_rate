@@ -28,7 +28,6 @@ save(fullfile(outDir, 'LeftVentricleVolumeResults.mat'), 'results');
 
 frameNums = (1:numberOfFrames)'; %'
 tSec = (frameNums - 1) / volumesPerSecond;
-writetable(table(frameNums, tSec, results.volumeMilliliters, 'VariableNames', {'Frame', 'TimeSeconds', 'VolumeMilliliters'}), fullfile(outDir, 'LeftVentricleVolumes.csv'));
 
 cNames = "Calculated Volume";
 vols = results.volumeMilliliters;
@@ -43,6 +42,14 @@ cMet = cell(1, nC);
 for c = 1:nC
     cMet{c} = discrete_filling_rate([tSec, vols(:, c)]);
 end
+calcMet = cMet{end};
+dVdt2pt = [calcMet.dVdt; nan];
+norm2pt = [calcMet.norm_dVdt; nan];
+dVdt3pt = [nan; (results.volumeMilliliters(3:end) - results.volumeMilliliters(1:end - 2)) ./ (tSec(3:end) - tSec(1:end - 2)); nan];
+norm3pt = dVdt3pt / calcMet.SV;
+writetable(table(frameNums, tSec, results.volumeMilliliters, dVdt2pt, dVdt3pt, norm2pt, norm3pt, ...
+    'VariableNames', {'frame', 'time', 'volume', 'dVdt2', 'dVdt3', 'dVdt2_sv_norm', 'dVdt3_sv_norm'}), ...
+    fullfile(outDir, 'LeftVentricleVolumes.csv'));
 rates = cell2mat(cellfun(@(m) m.dVdt, cMet, 'UniformOutput', false));
 toFr = @(s) s * volumesPerSecond + 1;
 sumTbl = table(cNames', cellfun(@(m) m.EDV, cMet)', cellfun(@(m) toFr(m.t_EDV), cMet)', ...
