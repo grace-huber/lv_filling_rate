@@ -31,25 +31,26 @@ tSec = (frameNums - 1) / volumesPerSecond;
 
 cNames = "Calculated Volume";
 vols = results.volumeMilliliters;
-refFile = fullfile(patientFolder, 'MachineVolumes.csv');
+refFile = fullfile(patientFolder, 'ReferenceVolumes.csv');
 if isfile(refFile)
     refTbl = readtable(refFile);
+    if ismember('volume', refTbl.Properties.VariableNames)
+        refAll = refTbl.volume;
+    else
+        refAll = refTbl.VolumeMilliliters;
+    end
+    refFrames = (1:numel(refAll))'; %'
+    refT = (refFrames - 1) / volumesPerSecond;
+    writeVolumeTable(refFile, refFrames, refT, refAll, discrete_filling_rate([refT, refAll]));
     cNames = ["Reference", cNames];
-    vols = [refTbl.VolumeMilliliters(frameNums), vols];
+    vols = [refAll(frameNums), vols];
 end
 nC = numel(cNames);
 cMet = cell(1, nC);
 for c = 1:nC
     cMet{c} = discrete_filling_rate([tSec, vols(:, c)]);
 end
-calcMet = cMet{end};
-dVdt2pt = [calcMet.dVdt; nan];
-norm2pt = [calcMet.norm_dVdt; nan];
-dVdt3pt = [nan; (results.volumeMilliliters(3:end) - results.volumeMilliliters(1:end - 2)) ./ (tSec(3:end) - tSec(1:end - 2)); nan];
-norm3pt = dVdt3pt / calcMet.SV;
-writetable(table(frameNums, tSec, results.volumeMilliliters, dVdt2pt, dVdt3pt, norm2pt, norm3pt, ...
-    'VariableNames', {'frame', 'time', 'volume', 'dVdt2', 'dVdt3', 'dVdt2_sv_norm', 'dVdt3_sv_norm'}), ...
-    fullfile(outDir, 'LeftVentricleVolumes.csv'));
+writeVolumeTable(fullfile(outDir, 'LeftVentricleVolumes.csv'), frameNums, tSec, results.volumeMilliliters, cMet{end});
 rates = cell2mat(cellfun(@(m) m.dVdt, cMet, 'UniformOutput', false));
 toFr = @(s) s * volumesPerSecond + 1;
 sumTbl = table(cNames', cellfun(@(m) m.EDV, cMet)', cellfun(@(m) toFr(m.t_EDV), cMet)', ...
@@ -84,6 +85,15 @@ for f = 1:numberOfFrames
     if f == 1, vidSize = size(img, [1 2]); end
     writeVideo(vid, imresize(img, vidSize));
 end
+end
+
+function writeVolumeTable(csvFile, frameNums, tSec, volMl, met)
+dVdt2 = [met.dVdt; nan];
+norm2 = [met.norm_dVdt; nan];
+dVdt3 = [nan; (volMl(3:end) - volMl(1:end - 2)) ./ (tSec(3:end) - tSec(1:end - 2)); nan];
+norm3 = dVdt3 / met.SV;
+writetable(table(frameNums, tSec, volMl, dVdt2, dVdt3, norm2, norm3, ...
+    'VariableNames', {'frame', 'time', 'volume', 'dVdt2', 'dVdt3', 'dVdt2_sv_norm', 'dVdt3_sv_norm'}), csvFile);
 end
 
 function closeIfValid(fig)
